@@ -17,19 +17,23 @@ interface Assignment {
   dish: string;
 }
 
+interface ValidationStat {
+  email: string;
+  count: number;
+  isValid: boolean;
+}
+
+interface DrawResult {
+  assignments: Map<string, string>;
+  validationStats: ValidationStat[];
+  isValid: boolean;
+}
+
 function drawSecretSanta(
   participants: Participant[],
   restrictions: Restriction[]
-): Map<string, string> | null {
+): DrawResult | null {
   const n = participants.length;
-
-  if (restrictions && restrictions.length > 0) {
-    restrictions.forEach(r => {
-      const p1 = participants.find(p => p.id === r.person1);
-      const p2 = participants.find(p => p.id === r.person2);
-      console.log(`   ❌ ${p1?.email} ↔ ${p2?.email}`);
-    });
-  }
 
   const canGiveTo = (giverId: string, receiverId: string): boolean => {
     if (giverId === receiverId) return false;
@@ -90,13 +94,28 @@ function drawSecretSanta(
       participants.length = 0;
       participants.push(...originalParticipants);
 
-      assignments.forEach((receiverId, giverId) => {
-        const giver = participants.find(p => p.id === giverId);
-        const receiver = participants.find(p => p.id === receiverId);
-        console.log(`   ${giver?.email} → ${receiver?.email}`);
+      const receiversCount = new Map<string, number>();
+      participants.forEach(p => receiversCount.set(p.id, 0));
+
+      assignments.forEach(receiverId => {
+        const count = receiversCount.get(receiverId) || 0;
+        receiversCount.set(receiverId, count + 1);
       });
 
-      return assignments;
+      let isValid = true;
+      const validationStats: Array<{
+        email: string;
+        count: number;
+        isValid: boolean;
+      }> = [];
+
+      participants.forEach(p => {
+        const count = receiversCount.get(p.id) || 0;
+        validationStats.push({ email: p.email, count, isValid: count === 1 });
+        if (count !== 1) isValid = false;
+      });
+
+      return { assignments, validationStats, isValid };
     }
 
     participants.length = 0;
@@ -204,7 +223,7 @@ export async function POST(request: NextRequest) {
     const dishAssignments = assignDishes(participants, dishes);
 
     const assignments: Assignment[] = participants.map((giver: Participant) => {
-      const receiverId = secretSantaAssignments.get(giver.id)!;
+      const receiverId = secretSantaAssignments.assignments.get(giver.id)!;
       const receiver = participants.find(
         (p: Participant) => p.id === receiverId
       )!;
@@ -223,7 +242,6 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    // Wysyłka maili
     const emailPromises = assignments.map(async assignment => {
       const mailOptions = {
         from: `"🎅 Tajny Mikołaj - Grupa Zosin" <${smtpConfig.from}>`,
@@ -304,7 +322,6 @@ export async function POST(request: NextRequest) {
             <div class="container">
               <div class="header">
                 <div class="snowflake">🍺 🎅 🍺</div>
-                <h1>🎅 TAJNY MIKOŁAJ 2025 🎄</h1>
                 <p style="color: #666; font-size: 18px; font-weight: bold;">⭐ Grupa Zosin mikołajkowy zawrót głowy ⭐</p>
               </div>
 
@@ -344,9 +361,18 @@ export async function POST(request: NextRequest) {
 
     await Promise.all(emailPromises);
 
+    const assignmentDetails = assignments.map(a => ({
+      giver: a.giver.email,
+      receiver: a.receiver.email,
+      dish: a.dish
+    }));
+
     return NextResponse.json({
       message: `Wysłano ${assignments.length} maili! 🎉 Sprawdźcie skrzynki pocztowe!`,
-      success: true
+      success: true,
+      assignments: assignmentDetails,
+      validationStats: secretSantaAssignments.validationStats,
+      allValid: secretSantaAssignments.isValid
     });
   } catch (error) {
     console.error('Błąd:', error);

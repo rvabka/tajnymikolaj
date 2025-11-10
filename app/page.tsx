@@ -22,6 +22,13 @@ export default function Home() {
   const [selectedPerson2, setSelectedPerson2] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [assignmentResults, setAssignmentResults] = useState<
+    Array<{ giver: string; receiver: string; dish: string }>
+  >([]);
+  const [validationStats, setValidationStats] = useState<
+    Array<{ email: string; count: number; isValid: boolean }>
+  >([]);
+  const [allValid, setAllValid] = useState(true);
 
   const addParticipant = () => {
     if (currentEmail && currentEmail.includes('@')) {
@@ -115,6 +122,11 @@ export default function Home() {
 
       if (response.ok) {
         setMessage('✅ ' + data.message);
+        if (data.assignments) {
+          setAssignmentResults(data.assignments);
+          setValidationStats(data.validationStats || []);
+          setAllValid(data.allValid ?? true);
+        }
       } else {
         setMessage('❌ ' + data.error);
       }
@@ -316,6 +328,55 @@ export default function Home() {
             >
               {message}
             </div>
+          )}
+
+          {assignmentResults.length > 0 && (
+            <>
+              <div className="mt-4 p-4 sm:p-6 bg-linear-to-r from-blue-50 to-cyan-50 rounded-xl sm:rounded-2xl border-2 border-blue-300">
+                <h3 className="text-lg sm:text-xl font-bold text-blue-800 mb-3 text-center flex items-center justify-center gap-2">
+                  📊 Statystyki odbiorców
+                </h3>
+                <div className="space-y-2">
+                  {validationStats.map((stat, index) => (
+                    <div
+                      key={index}
+                      className={`p-3 rounded-lg border-2 ${
+                        stat.isValid
+                          ? 'bg-green-50 border-green-300'
+                          : 'bg-red-50 border-red-300'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 text-sm sm:text-base">
+                        <span className="text-xl">
+                          {stat.isValid ? '✅' : '❌'}
+                        </span>
+                        <span className="font-medium text-gray-800 flex-1 truncate">
+                          {stat.email}
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            stat.isValid ? 'text-green-700' : 'text-red-700'
+                          }`}
+                        >
+                          wylosowany {stat.count} raz(y)
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div
+                  className={`mt-4 p-3 rounded-lg text-center font-bold ${
+                    allValid
+                      ? 'bg-green-100 text-green-800 border-2 border-green-400'
+                      : 'bg-red-100 text-red-800 border-2 border-red-400'
+                  }`}
+                >
+                  {allValid
+                    ? '✅ Wszystkie osoby wylosowane dokładnie raz!'
+                    : '⚠️ BŁĄD: Nie wszystkie osoby zostały wylosowane dokładnie raz!'}
+                </div>
+              </div>
+            </>
           )}
         </div>
       </div>
